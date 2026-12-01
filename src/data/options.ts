@@ -1,6 +1,6 @@
-// Labels for every quiz answer. The quiz screens (phase 2) read from here,
+// Labels for every quiz answer. The quiz screens read from here,
 // so adding an interest or occasion only takes one line.
-import type { AgeRange, Interest, Occasion, Relationship } from '../types'
+import type { AgeRange, Interest, Occasion, PriceBand, Relationship } from '../types'
 
 export const RELATIONSHIPS: { value: Relationship; label: string }[] = [
   { value: 'partner', label: 'Partner' },
@@ -28,6 +28,13 @@ export const OCCASIONS: { value: Occasion; label: string }[] = [
   { value: 'just-because', label: 'Just because' },
 ]
 
+export const BUDGETS: { value: PriceBand; label: string }[] = [
+  { value: 'under-25', label: 'Under $25' },
+  { value: '25-50', label: 'Up to $50' },
+  { value: '50-100', label: 'Up to $100' },
+  { value: '100-plus', label: 'Any price' },
+]
+
 export const INTERESTS: { value: Interest; label: string; color: string }[] = [
   { value: 'coffee', label: 'Coffee', color: '#8a5a3c' },
   { value: 'cooking', label: 'Cooking', color: '#c2552d' },
@@ -43,6 +50,13 @@ export const INTERESTS: { value: Interest; label: string; color: string }[] = [
   { value: 'travel', label: 'Travel', color: '#1f8aa0' },
 ]
 
+export const MAX_INTERESTS = 5
+
 export function interestColor(i: Interest): string {
   return INTERESTS.find((x) => x.value === i)?.color ?? '#777'
+}
+
+/** Looks up the display label for any quiz answer. */
+export function labelOf<T extends string>(list: { value: T; label: string }[], value: T | undefined): string {
+  return list.find((x) => x.value === value)?.label ?? ''
 }
