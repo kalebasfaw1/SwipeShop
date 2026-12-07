@@ -23,19 +23,30 @@ src/
   data/gifts.ts         30 sample gifts
   data/options.ts       Labels for quiz answers (interests, occasions, ages, budgets…)
   lib/price.ts          Price bands, budget checks, price formatting
-  lib/match.ts          Picks and orders gifts for a recipient
+  lib/match.ts          Picks gifts for a recipient and re-ranks them as you swipe
   components/Quiz.tsx   Recipient quiz (phase 2)
-  components/Deck.tsx   Simple swipe deck
+  components/Deck.tsx   Swipe deck: buttons, undo, keyboard, end screen (phase 3)
+  components/SwipeCard  One draggable card with LIKE / NOPE / THE ONE stamps
+  components/Shortlist  Sheet listing the gifts you liked
   components/GiftImage  Product photo, or a colored placeholder
-  App.tsx               Switches between the quiz and the deck
+  App.tsx               Switches screens and keeps every swipe
   index.css             Styles and placeholder brand colors
 ```
 
 Swiping uses [Framer Motion](https://motion.dev).
 
+### Controls
+
+| Action | Swipe | Button | Key |
+| --- | --- | --- | --- |
+| Shortlist | right | ♥ | → |
+| Pass | left | ✕ | ← |
+| This is the one | up | ★ | ↑ |
+| Undo | | ↺ | Z or Backspace |
+
 ## Next
 
 - ~~Phase 2: recipient quiz~~ done
-- Phase 3: full swipe deck (stamps, undo, filtering by quiz answers)
+- ~~Phase 3: full swipe deck~~ done
 - Phase 4: product detail sheet
 - Phase 5: gift shortlist

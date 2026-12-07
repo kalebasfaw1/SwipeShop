@@ -1,98 +1,164 @@
-// Simple swipe deck. Phase 3 adds stamps, undo, the shortlist and smarter ordering.
-import { useState } from 'react'
-import { AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'framer-motion'
-import { GiftImage } from './GiftImage'
-import { formatPrice } from '../lib/price'
-import type { Product, SwipeDirection } from '../types'
+// The swipe deck: a stack of gift cards, buttons underneath, undo,
+// keyboard shortcuts, and a screen for when you run out of gifts.
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import { BackCard, SwipeCard, type SwipeCardHandle } from './SwipeCard'
+import { rankDeck } from '../lib/match'
+import type { Product, Recipient, Swipe, SwipeDirection } from '../types'
 
-const SWIPE_DISTANCE = 120 // pixels a card must travel to count as a swipe
-
-function DraggableCard({ product, onSwipe }: { product: Product; onSwipe: (d: SwipeDirection) => void }) {
-  const x = useMotionValue(0)
-  const rotate = useTransform(x, [-200, 200], [-15, 15])
-
-  function handleDragEnd(_: unknown, info: PanInfo) {
-    if (info.offset.y < -SWIPE_DISTANCE) onSwipe('up')
-    else if (info.offset.x > SWIPE_DISTANCE) onSwipe('right')
-    else if (info.offset.x < -SWIPE_DISTANCE) onSwipe('left')
-  }
-
-  return (
-    <motion.article
-      className="card"
-      style={{ x, rotate }}
-      drag
-      dragSnapToOrigin
-      onDragEnd={handleDragEnd}
-      initial={{ scale: 0.95, opacity: 0 }}
-      animate={{ scale: 1, opacity: 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.2 } }}
-    >
-      <GiftImage product={product} />
-      <div className="card-body">
-        <div className="card-row">
-          <h2>{product.name}</h2>
-          <span className="price">{formatPrice(product.price)}</span>
-        </div>
-        <p className="why">{product.whyItFits}</p>
-        <p className="store">{product.store}</p>
-      </div>
-    </motion.article>
-  )
+interface DeckProps {
+  /** Gifts that fit the quiz answers (from giftsFor). */
+  gifts: Product[]
+  recipient: Recipient
+  /** This recipient's swipes, oldest first. */
+  swipes: Swipe[]
+  onSwipe: (productId: string, direction: SwipeDirection) => void
+  /** Removes the last swipe and returns it, if there was one. */
+  onUndo: () => Swipe | undefined
+  onReviewPassed: () => void
+  onOpenShortlist: () => void
+  onRetakeQuiz: () => void
 }
 
-export function Deck({ gifts, onRetakeQuiz }: { gifts: Product[]; onRetakeQuiz: () => void }) {
-  const [index, setIndex] = useState(0)
-  const [log, setLog] = useState<string[]>([])
-  const product = gifts[index]
+const FEEDBACK: Record<SwipeDirection, string> = {
+  right: 'Added to shortlist',
+  up: 'Marked as the one',
+  left: 'Passed',
+}
 
-  function swipe(direction: SwipeDirection) {
-    const label = { left: 'Passed', right: 'Shortlisted', up: 'The one!' }[direction]
-    setLog((l) => [`${label}: ${product.name}`, ...l].slice(0, 3))
-    setIndex((i) => i + 1)
+export function Deck({
+  gifts,
+  recipient,
+  swipes,
+  onSwipe,
+  onUndo,
+  onReviewPassed,
+  onOpenShortlist,
+  onRetakeQuiz,
+}: DeckProps) {
+  const cardRef = useRef<SwipeCardHandle>(null)
+  // A card brought back by undo goes on top and slides in from where it left.
+  const [undone, setUndone] = useState<{ productId: string; direction: SwipeDirection } | null>(null)
+  const [feedback, setFeedback] = useState<{ text: string; id: number } | null>(null)
+
+  const ordered = useMemo(() => {
+    const ranked = rankDeck(gifts, recipient, swipes)
+    if (!undone) return ranked
+    const back = ranked.find((p) => p.id === undone.productId)
+    return back ? [back, ...ranked.filter((p) => p !== back)] : ranked
+  }, [gifts, recipient, swipes, undone])
+
+  const top = ordered[0]
+  const next = ordered[1]
+  const deckIds = useMemo(() => new Set(gifts.map((g) => g.id)), [gifts])
+  const passedCount = swipes.filter((s) => s.direction === 'left' && deckIds.has(s.productId)).length
+  const likedCount = swipes.filter((s) => s.direction !== 'left').length
+  const canUndo = swipes.length > 0
+
+  function handleSwiped(direction: SwipeDirection) {
+    if (!top) return
+    onSwipe(top.id, direction)
+    setUndone(null)
+    setFeedback({ text: `${FEEDBACK[direction]}: ${top.name}`, id: Date.now() })
   }
+
+  function undo() {
+    const last = onUndo()
+    if (!last) return
+    setUndone({ productId: last.productId, direction: last.direction })
+    setFeedback({ text: 'Undone', id: Date.now() })
+  }
+
+  // Keyboard: ← pass, → shortlist, ↑ the one, Backspace or Z to undo.
+  // Re-subscribes each render so it always sees the current deck.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const t = e.target as HTMLElement
+      if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') return
+      if (document.querySelector('.sheet')) return // shortlist is open
+      if (e.key === 'ArrowLeft') cardRef.current?.swipe('left')
+      else if (e.key === 'ArrowRight') cardRef.current?.swipe('right')
+      else if (e.key === 'ArrowUp') cardRef.current?.swipe('up')
+      else if (e.key === 'Backspace' || e.key.toLowerCase() === 'z') undo()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   return (
     <>
       <section className="deck">
-        <AnimatePresence mode="wait">
-          {product ? (
-            <DraggableCard key={product.id} product={product} onSwipe={swipe} />
-          ) : (
-            <div className="deck-empty">
-              <p>
-                {gifts.length
-                  ? "You've seen every gift that matches."
-                  : 'No sample gifts match those answers yet.'}
-              </p>
-              <div className="deck-empty-actions">
-                {gifts.length > 0 && (
-                  <button className="primary-btn" onClick={() => { setIndex(0); setLog([]) }}>
-                    See them again
-                  </button>
-                )}
-                <button className="secondary-btn" onClick={onRetakeQuiz}>
-                  Change answers
+        {top ? (
+          <div className="stack">
+            {next && <BackCard key={`back-${next.id}`} product={next} />}
+            <SwipeCard
+              key={top.id + (undone?.productId === top.id ? '-undo' : '')}
+              ref={cardRef}
+              product={top}
+              onSwiped={handleSwiped}
+              returnFrom={undone?.productId === top.id ? undone.direction : undefined}
+            />
+          </div>
+        ) : (
+          <div className="deck-empty">
+            <h2>That's every gift for {recipient.name}</h2>
+            <p>
+              {gifts.length === 0
+                ? 'No sample gifts match those answers. Try a bigger budget or different interests.'
+                : `You shortlisted ${likedCount} and passed on ${passedCount}.`}
+            </p>
+            <div className="deck-empty-actions">
+              {likedCount > 0 && (
+                <button className="primary-btn" onClick={onOpenShortlist}>
+                  See your shortlist
                 </button>
-              </div>
+              )}
+              {passedCount > 0 && (
+                <button className="secondary-btn" onClick={onReviewPassed}>
+                  Look at passed gifts again
+                </button>
+              )}
+              <button className="secondary-btn" onClick={onRetakeQuiz}>
+                Change answers
+              </button>
             </div>
-          )}
-        </AnimatePresence>
+          </div>
+        )}
       </section>
 
-      {product && (
-        <nav className="actions" aria-label="Swipe actions">
-          <button className="pass" onClick={() => swipe('left')} aria-label="Pass">✕</button>
-          <button className="one" onClick={() => swipe('up')} aria-label="This is the one">★</button>
-          <button className="like" onClick={() => swipe('right')} aria-label="Shortlist">♥</button>
-        </nav>
-      )}
+      <nav className="actions" aria-label="Swipe actions">
+        <button className="undo" onClick={undo} disabled={!canUndo} aria-label="Undo last swipe" title="Undo (Z)">
+          ↺
+        </button>
+        <button className="pass" onClick={() => cardRef.current?.swipe('left')} disabled={!top} aria-label="Pass" title="Pass (←)">
+          ✕
+        </button>
+        <button className="one" onClick={() => cardRef.current?.swipe('up')} disabled={!top} aria-label="This is the one" title="The one (↑)">
+          ★
+        </button>
+        <button className="like" onClick={() => cardRef.current?.swipe('right')} disabled={!top} aria-label="Shortlist" title="Shortlist (→)">
+          ♥
+        </button>
+      </nav>
 
-      <ul className="log">
-        {log.map((line, i) => (
-          <li key={i}>{line}</li>
-        ))}
-      </ul>
+      <div className="feedback" role="status">
+        <AnimatePresence mode="wait">
+          {feedback && (
+            <motion.p
+              key={feedback.id}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15 }}
+            >
+              {feedback.text}
+            </motion.p>
+          )}
+        </AnimatePresence>
+        {top && <span className="remaining">{ordered.length} left</span>}
+      </div>
     </>
   )
 }
