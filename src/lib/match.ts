@@ -69,3 +69,29 @@ export function rankDeck(gifts: Product[], r: Recipient, swipes: Swipe[]): Produ
     .filter((p) => !swiped.has(p.id))
     .sort((a, b) => score(b) - score(a) || a.price - b.price)
 }
+
+// ── Explaining a match ───────────────────────────────────────────────
+
+const LABELS = {
+  age: { kid: 'kids under 13', teen: 'teens', '20s': 'people in their 20s', '30s-40s': 'people in their 30s–40s', '50-plus': 'people 50+' },
+  occasion: {
+    birthday: 'a birthday', holiday: 'the holidays', anniversary: 'an anniversary',
+    graduation: 'a graduation', 'thank-you': 'a thank-you', 'just-because': 'a just-because gift',
+  },
+} as const
+
+/** Plain-language reasons a gift suits this recipient, best first. Shown on the detail sheet. */
+export function matchReasons(p: Product, r: Recipient): string[] {
+  const reasons: string[] = []
+  const shared = p.interests.filter((i) => r.interests.includes(i))
+  if (shared.length) reasons.push(`Matches their interest in ${joinWords(shared)}`)
+  if (p.occasions.includes(r.occasion)) reasons.push(`A good fit for ${LABELS.occasion[r.occasion]}`)
+  if (p.ages.includes(r.ageRange)) reasons.push(`Suited to ${LABELS.age[r.ageRange]}`)
+  if (fitsBudget(p.price, r.budget)) reasons.push('Within your budget')
+  return reasons
+}
+
+function joinWords(words: string[]): string {
+  if (words.length <= 1) return words.join('')
+  return `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`
+}

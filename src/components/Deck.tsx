@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { BackCard, SwipeCard, type SwipeCardHandle } from './SwipeCard'
 import { rankDeck } from '../lib/match'
+import { ProductDetail } from './ProductDetail'
 import type { Product, Recipient, Swipe, SwipeDirection } from '../types'
 
 interface DeckProps {
@@ -40,6 +41,7 @@ export function Deck({
   // A card brought back by undo goes on top and slides in from where it left.
   const [undone, setUndone] = useState<{ productId: string; direction: SwipeDirection } | null>(null)
   const [feedback, setFeedback] = useState<{ text: string; id: number } | null>(null)
+  const [detailOpen, setDetailOpen] = useState(false)
 
   const ordered = useMemo(() => {
     const ranked = rankDeck(gifts, recipient, swipes)
@@ -80,6 +82,8 @@ export function Deck({
       else if (e.key === 'ArrowRight') cardRef.current?.swipe('right')
       else if (e.key === 'ArrowUp') cardRef.current?.swipe('up')
       else if (e.key === 'Backspace' || e.key.toLowerCase() === 'z') undo()
+      else if ((e.key === 'Enter' || e.key.toLowerCase() === 'i') && top && !(t.tagName === 'BUTTON' && e.key === 'Enter'))
+        setDetailOpen(true)
       else return
       e.preventDefault()
     }
@@ -99,6 +103,7 @@ export function Deck({
               product={top}
               onSwiped={handleSwiped}
               returnFrom={undone?.productId === top.id ? undone.direction : undefined}
+              onOpen={() => setDetailOpen(true)}
             />
           </div>
         ) : (
@@ -142,6 +147,22 @@ export function Deck({
           ♥
         </button>
       </nav>
+
+      <AnimatePresence>
+        {detailOpen && top && (
+          <ProductDetail
+            product={top}
+            recipient={recipient}
+            mode="deck"
+            onClose={() => setDetailOpen(false)}
+            onSwipe={(direction) => {
+              setDetailOpen(false)
+              // Let the sheet start closing, then send the card off the same way a swipe would.
+              setTimeout(() => cardRef.current?.swipe(direction), 220)
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <div className="feedback" role="status">
         <AnimatePresence mode="wait">

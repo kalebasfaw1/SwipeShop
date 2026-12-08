@@ -15,13 +15,14 @@ interface ShortlistProps {
   recipient: Recipient
   items: ShortlistItem[]
   onRemove: (productId: string) => void
+  onOpenDetail: (productId: string) => void
   onClose: () => void
 }
 
-export function Shortlist({ recipient, items, onRemove, onClose }: ShortlistProps) {
+export function Shortlist({ recipient, items, onRemove, onOpenDetail, onClose }: ShortlistProps) {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
+      if (e.key === 'Escape' && !document.querySelector('.detail-sheet')) onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -66,16 +67,22 @@ export function Shortlist({ recipient, items, onRemove, onClose }: ShortlistProp
           <ul className="shortlist">
             {items.map(({ product, isTheOne }) => (
               <li key={product.id} className="shortlist-item">
-                <div className="thumb">
-                  <GiftImage product={product} />
-                </div>
-                <div className="shortlist-info">
-                  {isTheOne && <span className="badge-one">★ The one</span>}
-                  <strong>{product.name}</strong>
-                  <span className="hint">
-                    {formatPrice(product.price)} · {product.store}
+                <button
+                  className="shortlist-open"
+                  onClick={() => onOpenDetail(product.id)}
+                  aria-label={`Details for ${product.name}`}
+                >
+                  <span className="thumb">
+                    <GiftImage product={product} />
                   </span>
-                </div>
+                  <span className="shortlist-info">
+                    {isTheOne && <span className="badge-one">★ The one</span>}
+                    <strong>{product.name}</strong>
+                    <span className="hint">
+                      {formatPrice(product.price)} · {product.store}
+                    </span>
+                  </span>
+                </button>
                 <div className="shortlist-actions">
                   <a className="buy-btn" href={product.buyUrl} target="_blank" rel="noopener noreferrer">
                     Buy

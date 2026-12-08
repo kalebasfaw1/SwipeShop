@@ -20,6 +20,8 @@ interface SwipeCardProps {
   onSwiped: (direction: SwipeDirection) => void
   /** Card from an undo: slides back in from where it left. */
   returnFrom?: SwipeDirection
+  /** Called on a tap (a press that doesn't turn into a drag). */
+  onOpen?: () => void
   ref?: Ref<SwipeCardHandle>
 }
 
@@ -29,7 +31,7 @@ const OFFSCREEN: Record<SwipeDirection, { x: number; y: number }> = {
   up: { x: 0, y: -900 },
 }
 
-export function SwipeCard({ product, onSwiped, returnFrom, ref }: SwipeCardProps) {
+export function SwipeCard({ product, onSwiped, returnFrom, onOpen, ref }: SwipeCardProps) {
   const start = returnFrom ? OFFSCREEN[returnFrom] : { x: 0, y: 0 }
   const x = useMotionValue(start.x)
   const y = useMotionValue(start.y)
@@ -38,6 +40,20 @@ export function SwipeCard({ product, onSwiped, returnFrom, ref }: SwipeCardProps
   const nopeOpacity = useTransform(x, [-SWIPE_DISTANCE, -20], [1, 0])
   const oneOpacity = useTransform(y, [-SWIPE_DISTANCE, -20], [1, 0])
   const leaving = useRef(false)
+  // Where the pointer went down, to tell a tap from a drag.
+  const pressStart = useRef<{ x: number; y: number } | null>(null)
+
+  function handlePointerDown(e: React.PointerEvent) {
+    pressStart.current = { x: e.clientX, y: e.clientY }
+  }
+
+  function handlePointerUp(e: React.PointerEvent) {
+    const start = pressStart.current
+    pressStart.current = null
+    if (!start || leaving.current) return
+    const moved = Math.hypot(e.clientX - start.x, e.clientY - start.y)
+    if (moved < 6) onOpen?.()
+  }
 
   function flyOff(direction: SwipeDirection) {
     if (leaving.current) return
@@ -78,6 +94,8 @@ export function SwipeCard({ product, onSwiped, returnFrom, ref }: SwipeCardProps
       drag
       dragMomentum={false}
       onDragEnd={handleDragEnd}
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
       aria-label={`${product.name}, ${formatPrice(product.price)}`}
     >
       <div className="card-media">
@@ -93,6 +111,19 @@ export function SwipeCard({ product, onSwiped, returnFrom, ref }: SwipeCardProps
         </motion.span>
       </div>
       <CardBody product={product} />
+      {onOpen && (
+        <button
+          className="info-btn"
+          aria-label={`Details for ${product.name}`}
+          title="Details (Enter)"
+          // Keep the press from starting a drag or a second open.
+          onPointerDown={(e) => e.stopPropagation()}
+          onPointerUp={(e) => e.stopPropagation()}
+          onClick={onOpen}
+        >
+          i
+        </button>
+      )}
     </motion.article>
   )
 }

@@ -6,6 +6,7 @@ import { giftsFor } from './lib/match'
 import { Quiz } from './components/Quiz'
 import { Deck } from './components/Deck'
 import { Shortlist, type ShortlistItem } from './components/Shortlist'
+import { ProductDetail } from './components/ProductDetail'
 import type { Recipient, Swipe, SwipeDirection } from './types'
 
 type Screen = 'quiz' | 'deck'
@@ -18,6 +19,8 @@ export default function App() {
   // Every swipe, for every recipient. Kept in memory only for now (saving comes in phase 6).
   const [swipes, setSwipes] = useState<Swipe[]>([])
   const [shortlistOpen, setShortlistOpen] = useState(false)
+  // Gift opened from the shortlist (the deck handles its own detail sheet).
+  const [detailId, setDetailId] = useState<string | null>(null)
 
   const gifts = useMemo(() => (recipient ? giftsFor(recipient, GIFTS) : []), [recipient])
   const recipientSwipes = useMemo(
@@ -68,6 +71,8 @@ export default function App() {
   }
 
   const closeShortlist = useCallback(() => setShortlistOpen(false), [])
+  const closeDetail = useCallback(() => setDetailId(null), [])
+  const detailItem = shortlist.find((i) => i.product.id === detailId)
 
   return (
     <main className="app">
@@ -116,7 +121,24 @@ export default function App() {
             recipient={recipient}
             items={shortlist}
             onRemove={removeFromShortlist}
+            onOpenDetail={setDetailId}
             onClose={closeShortlist}
+          />
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {shortlistOpen && detailItem && recipient && (
+          <ProductDetail
+            product={detailItem.product}
+            recipient={recipient}
+            mode="shortlist"
+            isTheOne={detailItem.isTheOne}
+            onRemove={() => {
+              removeFromShortlist(detailItem.product.id)
+              setDetailId(null)
+            }}
+            onClose={closeDetail}
           />
         )}
       </AnimatePresence>
